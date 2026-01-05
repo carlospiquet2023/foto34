@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="author" content="Carlos Antonio de Oliveira Piquet">
+    <meta name="copyright" content="© 2026 Carlos Antonio de Oliveira Piquet. Todos os direitos reservados.">
+    <title>Gerador de Fotos 3x4</title>
+    <!-- Tailwind CSS para estilização rápida e responsiva -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Animações e ajustes específicos */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; }
+        
+        .fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Estilo do Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #4F46E5;
+            cursor: pointer;
+            margin-top: -8px; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #E5E7EB;
+            border-radius: 2px;
+        }
+
+        /* Área de impressão oculta na tela */
+        #print-content { display: none; }
+
+        /* Canvas Container */
+        .canvas-container {
+            width: 300px;
+            height: 400px;
+        }
+
+        /* Preview Container */
+        .preview-container {
+            width: 210mm;
+            min-height: 297mm;
+            padding: 10mm;
+            transform: scale(0.6);
+            transform-origin: top center;
+        }
+
+        /* Preview Grid */
+        .preview-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 4mm;
+            align-content: start;
+        }
+
+        /* Estilos de impressão */
+        @media print {
+            @page { size: A4; margin: 0; }
+            body * { visibility: hidden; }
+            #print-content, #print-content * { visibility: visible; }
+            #print-content {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 210mm;
+                min-height: 297mm;
+                display: block;
+                background: white;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-indigo-600 text-white shadow-lg">
+        <div class="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-xl md:text-2xl font-bold flex items-center gap-2">
+                <!-- Icone Scissors -->
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>
+                Gerador 3x4
+            </h1>
+            <button id="btn-reset" class="hidden text-xs md:text-sm bg-indigo-700 hover:bg-indigo-800 px-3 py-1.5 rounded transition flex items-center gap-1">
+                <!-- Icone Refresh -->
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                Nova Foto
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-grow p-4 md:p-8">
+        <div class="max-w-4xl mx-auto">
+
+            <!-- TELA 1: UPLOAD -->
+            <div id="screen-upload" class="fade-in bg-white border-2 border-dashed border-gray-300 rounded-xl p-10 flex flex-col items-center justify-center text-center hover:border-indigo-400 transition cursor-pointer min-h-[50vh]">
+                <div class="bg-indigo-50 p-6 rounded-full mb-6">
+                    <!-- Icone Upload -->
+                    <svg class="text-indigo-600" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </div>
+                <h2 class="text-2xl font-bold text-gray-800 mb-2">Carregue sua foto</h2>
+                <p class="text-gray-500 mb-8 max-w-md">Use uma foto com boa iluminação e fundo claro. O sistema ajustará o tamanho automaticamente.</p>
+                <button class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-8 rounded-lg shadow-md transition transform hover:-translate-y-0.5" onclick="document.getElementById('file-input').click()">
+                    Selecionar Arquivo
+                </button>
+                <input type="file" id="file-input" class="hidden" accept="image/*" title="Selecionar arquivo de imagem">
+            </div>
+
+            <!-- TELA 2: EDITOR -->
+            <div id="screen-editor" class="hidden fade-in grid md:grid-cols-2 gap-8">
+                
+                <!-- Coluna Visualização -->
+                <div class="flex flex-col items-center">
+                    <div class="w-full flex justify-between items-center mb-4 md:hidden">
+                        <h3 class="font-semibold text-gray-700 flex items-center gap-2">
+                            <!-- Icone Move -->
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 15 22 12 19 9"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+                            Ajuste
+                        </h3>
+                    </div>
+
+                    <!-- Canvas Container -->
+                    <div class="relative shadow-2xl border-[4px] border-gray-800 bg-gray-300 rounded overflow-hidden canvas-container">
+                        <canvas id="editor-canvas" width="354" height="472" class="w-full h-full object-contain"></canvas>
+                        
+                        <!-- Guias (Overlay) -->
+                        <div class="absolute inset-0 pointer-events-none opacity-50">
+                            <!-- Linha Vertical -->
+                            <div class="absolute left-1/2 top-0 bottom-0 w-px bg-red-600 transform -translate-x-1/2"></div>
+                            <!-- Linha Olhos -->
+                            <div class="absolute top-[45%] left-0 right-0 h-px bg-red-600"></div>
+                            <!-- Oval Rosto -->
+                            <div class="absolute top-[18%] left-[18%] right-[18%] bottom-[20%] border-2 border-dashed border-red-600 rounded-[50%]"></div>
+                        </div>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-3 flex items-center gap-1">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                        Encaixe o rosto na oval e alinhe os olhos na linha.
+                    </p>
+                </div>
+
+                <!-- Coluna Controles -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col justify-center gap-6">
+                    
+                    <h3 class="font-bold text-lg text-gray-800 border-b pb-2 mb-2 hidden md:block">Controles de Edição</h3>
+
+                    <!-- Zoom -->
+                    <div>
+                        <div class="flex justify-between mb-2">
+                            <label class="text-sm font-medium text-gray-700 flex items-center gap-2">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+                                Zoom
+                            </label>
+                            <span id="zoom-value" class="text-xs text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded">100%</span>
+                        </div>
+                        <input type="range" id="input-scale" min="0.2" max="4" step="0.05" value="1" class="w-full" title="Zoom da imagem">
+                    </div>
+
+                    <!-- Posição X -->
+                    <div>
+                        <label class="text-sm font-medium text-gray-700 mb-2 block">↔️ Mover Horizontal</label>
+                        <input type="range" id="input-pos-x" min="-200" max="200" value="0" class="w-full" title="Mover horizontal">
+                    </div>
+
+                    <!-- Posição Y -->
+                    <div>
+                        <label class="text-sm font-medium text-gray-700 mb-2 block">↕️ Mover Vertical</label>
+                        <input type="range" id="input-pos-y" min="-200" max="200" value="0" class="w-full" title="Mover vertical">
+                    </div>
+
+                    <!-- Quantidade -->
+                    <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-sm font-bold text-gray-700">Quantidade de Fotos</label>
+                            <span id="qty-display" class="text-sm font-bold text-indigo-700">20</span>
+                        </div>
+                        <input type="range" id="input-qty" min="6" max="20" step="1" value="20" class="w-full accent-indigo-600" title="Quantidade de fotos">
+                        <div class="flex justify-between text-xs text-gray-400 mt-1">
+                            <span>6 fotos</span>
+                            <span>20 fotos</span>
+                        </div>
+                    </div>
+
+                    <button id="btn-generate" class="mt-2 w-full bg-green-600 hover:bg-green-700 text-white py-3.5 rounded-lg font-bold text-lg shadow-md transition flex justify-center items-center gap-2">
+                        <!-- Icone Check -->
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                        Gerar Folha
+                    </button>
+                </div>
+            </div>
+
+            <!-- TELA 3: PREVIEW -->
+            <div id="screen-preview" class="hidden fade-in flex flex-col items-center">
+                
+                <div class="w-full bg-green-50 border border-green-200 p-4 rounded-xl mb-6 flex flex-col md:flex-row justify-between items-center gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="bg-green-100 text-green-700 p-2 rounded-full">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-green-800">Pronto para imprimir!</h3>
+                            <p class="text-sm text-green-700">Use papel A4. Na impressão, selecione escala <strong>"100%"</strong>.</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-3 w-full md:w-auto">
+                        <button id="btn-back" class="flex-1 md:flex-none px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition">
+                            Voltar
+                        </button>
+                        <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold shadow-md flex justify-center items-center gap-2 transition">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                            Imprimir
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Preview Visual da Folha -->
+                <div id="preview-container" class="bg-white shadow-xl mx-auto overflow-hidden relative preview-container">
+                    <!-- Grid será injetada aqui via JS -->
+                    <div id="preview-grid" class="preview-grid">
+                        <!-- Imagens geradas virão aqui -->
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-100 text-center py-4 text-sm text-gray-600">
+        Desenvolvido por Carlos Antonio de Oliveira Piquet | <a href="mailto:carlospiquet.projetos@gmail.com" class="text-indigo-600 hover:text-indigo-800">carlospiquet.projetos@gmail.com</a><br>
+        Todos os direitos reservados ao desenvolvedor. <a href="#" onclick="showLicense()" class="text-indigo-600 hover:text-indigo-800 underline">Licença de uso</a>
+    </footer>
+
+    <!-- Conteúdo Escondido para Impressão (iframe logic replaces this usually, but we keep structure) -->
+    <!-- Na verdade, vamos montar o HTML de impressão dinamicamente -->
+
+    <script>
+        // Elementos DOM
+        const screenUpload = document.getElementById('screen-upload');
+        const screenEditor = document.getElementById('screen-editor');
+        const screenPreview = document.getElementById('screen-preview');
+        const fileInput = document.getElementById('file-input');
+        const btnReset = document.getElementById('btn-reset');
+        
+        const canvas = document.getElementById('editor-canvas');
+        const ctx = canvas.getContext('2d');
+        
+        const inputScale = document.getElementById('input-scale');
+        const inputPosX = document.getElementById('input-pos-x');
+        const inputPosY = document.getElementById('input-pos-y');
+        const inputQty = document.getElementById('input-qty');
+        const zoomValue = document.getElementById('zoom-value');
+        const qtyDisplay = document.getElementById('qty-display');
+
+        const btnGenerate = document.getElementById('btn-generate');
+        const btnBack = document.getElementById('btn-back');
+        const btnPrint = document.getElementById('btn-print');
+        const previewGrid = document.getElementById('preview-grid');
+
+        // Estado
+        let loadedImg = null;
+        let baseScale = 1;
+        let userScale = 1;
+        let posX = 0;
+        let posY = 0;
+        let finalPhotoDataURL = null;
+
+        // Dimensões Internas (Alta Resolução para impressão)
+        const PHOTO_WIDTH = 354;  // ~3cm @ 300dpi
+        const PHOTO_HEIGHT = 472; // ~4cm @ 300dpi
+
+        // --- Event Listeners ---
+
+        fileInput.addEventListener('change', handleFileSelect);
+        
+        // Inputs de Ajuste
+        inputScale.addEventListener('input', (e) => {
+            userScale = parseFloat(e.target.value);
+            zoomValue.textContent = Math.round(userScale * 100) + '%';
+            draw();
+        });
+        
+        inputPosX.addEventListener('input', (e) => {
+            posX = parseInt(e.target.value);
+            draw();
+        });
+        
+        inputPosY.addEventListener('input', (e) => {
+            posY = parseInt(e.target.value);
+            draw();
+        });
+
+        // Input de Quantidade
+        inputQty.addEventListener('input', (e) => {
+            qtyDisplay.textContent = e.target.value;
+        });
+
+        // Botões
+        btnGenerate.addEventListener('click', generateSheet);
+        btnBack.addEventListener('click', () => showScreen('editor'));
+        btnReset.addEventListener('click', resetApp);
+        btnPrint.addEventListener('click', printSheet);
+
+
+        // --- Funções ---
+
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    loadedImg = img;
+                    initializeEditor();
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function initializeEditor() {
+            // Calcular escala inicial para caber (contain)
+            const scaleX = PHOTO_WIDTH / loadedImg.width;
+            const scaleY = PHOTO_HEIGHT / loadedImg.height;
+            baseScale = Math.min(scaleX, scaleY);
+            
+            // Resetar controles
+            userScale = 1;
+            posX = 0;
+            posY = 0;
+            inputScale.value = 1;
+            inputPosX.value = 0;
+            inputPosY.value = 0;
+            zoomValue.textContent = "100%";
+            
+            // Mostrar tela
+            showScreen('editor');
+            btnReset.classList.remove('hidden');
+            
+            // Desenhar inicial
+            draw();
+        }
+
+        function draw() {
+            if (!loadedImg) return;
+
+            // Limpar
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Fundo branco
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+
+            ctx.save();
+            
+            // Transformações
+            ctx.translate(cx + posX, cy + posY);
+            const currentScale = baseScale * userScale;
+            ctx.scale(currentScale, currentScale);
+            
+            // Desenhar imagem centralizada
+            ctx.drawImage(
+                loadedImg, 
+                -loadedImg.width / 2, 
+                -loadedImg.height / 2
+            );
+            
+            ctx.restore();
+        }
+
+        function generateSheet() {
+            // Pegar a foto 3x4 processada
+            finalPhotoDataURL = canvas.toDataURL('image/png', 1.0);
+            
+            // Quantidade selecionada
+            const qty = parseInt(inputQty.value);
+            
+            // Limpar grid anterior
+            previewGrid.innerHTML = '';
+            
+            // Criar elementos de imagem
+            for (let i = 0; i < qty; i++) {
+                const imgContainer = document.createElement('div');
+                imgContainer.style.display = 'flex';
+                imgContainer.style.justifyContent = 'center';
+                imgContainer.style.alignItems = 'center';
+                
+                const img = document.createElement('img');
+                img.src = finalPhotoDataURL;
+                img.style.width = '30mm';
+                img.style.height = '40mm';
+                img.style.objectFit = 'cover';
+                img.style.border = '1px solid #ddd'; // Borda suave para visualização
+                
+                imgContainer.appendChild(img);
+                previewGrid.appendChild(imgContainer);
+            }
+
+            showScreen('preview');
+        }
+
+        function printSheet() {
+            // Clonar o grid atual para impressão
+            // Removemos as bordas visuais para a impressão final se desejar, mas bordas cinzas claras ajudam no corte.
+            // Vamos manter a borda cinza clara (#ddd) pois ajuda muito a cortar fotos brancas.
+            
+            const gridHtml = previewGrid.innerHTML;
+            
+            // Iframe technique
+            const iframe = document.createElement('iframe');
+            iframe.style.position = 'fixed';
+            iframe.style.width = '0px';
+            iframe.style.height = '0px';
+            iframe.style.border = 'none';
+            document.body.appendChild(iframe);
+            
+            const doc = iframe.contentWindow.document;
+            doc.open();
+            doc.write(`
+                <html>
+                <head>
+                    <title>Imprimir Fotos</title>
+                    <style>
+                        @page { size: A4; margin: 0; }
+                        body { margin: 0; padding: 0; background: white; display: flex; justify-content: center; }
+                        .sheet {
+                            width: 210mm;
+                            height: 297mm; /* Pode ser min-height, mas height fixa garante paginação correta se passar */
+                            padding: 10mm;
+                            box-sizing: border-box;
+                            display: grid;
+                            grid-template-columns: repeat(5, 1fr);
+                            grid-template-rows: repeat(4, 1fr);
+                            gap: 4mm;
+                            align-content: start;
+                        }
+                        .photo-box {
+                            display: flex;
+                            justify-content: center;
+                            align-items: center;
+                        }
+                        img {
+                            width: 30mm;
+                            height: 40mm;
+                            border: 1px solid #ccc; /* Borda de corte leve */
+                        }
+                    </style>
+                </head>
+                <body>
+                    <div class="sheet">
+                        ${gridHtml.replace(/<div/g, '<div class="photo-box"')} 
+                    </div>
+                </body>
+                </html>
+            `);
+            // Nota: O replace acima é um truque simples para adicionar a classe nas divs clonadas
+            doc.close();
+
+            iframe.onload = function() {
+                setTimeout(() => {
+                    iframe.contentWindow.focus();
+                    iframe.contentWindow.print();
+                    setTimeout(() => document.body.removeChild(iframe), 2000);
+                }, 500);
+            };
+        }
+
+        function showScreen(screenName) {
+            screenUpload.classList.add('hidden');
+            screenEditor.classList.add('hidden');
+            screenPreview.classList.add('hidden');
+
+            if (screenName === 'upload') screenUpload.classList.remove('hidden');
+            if (screenName === 'editor') screenEditor.classList.remove('hidden');
+            if (screenName === 'preview') screenPreview.classList.remove('hidden');
+        }
+
+        function resetApp() {
+            fileInput.value = '';
+            loadedImg = null;
+            showScreen('upload');
+            btnReset.classList.add('hidden');
+        }
+
+        function showLicense() {
+            alert('Licença de uso: Este software é propriedade de Carlos Antonio de Oliveira Piquet. Uso pessoal permitido, distribuição proibida sem autorização.');
+        }
+
+    </script>
+</body>
+</html>
